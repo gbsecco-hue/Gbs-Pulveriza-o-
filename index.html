@@ -232,16 +232,16 @@ th{background:#f5f8f5;color:var(--d)}
 <select id="s_product1"></select>
 </div>
 <div class="field">
-<label>Dose do produto 1 (ml/ha)</label>
-<input id="s_dose1" type="number" min="0" step="1" placeholder="Ex.: 100">
+<label>Dose do produto 1 (L/ha)</label>
+<input id="s_dose1" type="number" min="0" step="0.001" placeholder="Ex.: 0,1">
 </div>
 <div class="field">
 <label>Produto 2 (opcional)</label>
 <select id="s_product2"></select>
 </div>
 <div class="field">
-<label>Dose do produto 2 (ml/ha)</label>
-<input id="s_dose2" type="number" min="0" step="1" placeholder="Ex.: 150">
+<label>Dose do produto 2 (L/ha)</label>
+<input id="s_dose2" type="number" min="0" step="0.001" placeholder="Ex.: 0,15">
 </div>
 <div class="field">
 <label>Preço por hectare (R$)</label>
@@ -937,8 +937,8 @@ async function addService(){
     if(!$('s_customer').value)throw Error('Selecione o cliente.');
     if(!Number.isFinite(area)||area<=0)throw Error('Informe uma área válida.');
     if(!id1)throw Error('Selecione o produto 1.');
-    if(id1&&dose1<=0)throw Error('Informe a dose do produto 1 em ml/ha.');
-    if(id2&&dose2<=0)throw Error('Informe a dose do produto 2 em ml/ha.');
+    if(id1&&dose1<=0)throw Error('Informe a dose do produto 1 em L/ha.');
+    if(id2&&dose2<=0)throw Error('Informe a dose do produto 2 em L/ha.');
     if(id1&&id2&&id1===id2)throw Error('Selecione produtos diferentes.');
 
     const consumptions=[];
@@ -950,14 +950,14 @@ async function addService(){
       if(!['l','lt','litro','litros'].includes(unit)){
         throw Error(`O produto ${product.name} precisa estar cadastrado com unidade L para o desconto automático.`);
       }
-      const quantityLiters=(dose*area)/1000;
+      const quantityLiters=dose*area;
       if(Number(product.current_stock||0)<quantityLiters){
         throw Error(`Estoque insuficiente de ${product.name}. Necessário: ${quantityLiters.toFixed(3)} L; disponível: ${Number(product.current_stock||0).toFixed(3)} L.`);
       }
       consumptions.push({product, dose, quantityLiters});
     }
 
-    const consumptionText=consumptions.map(c=>`${c.product.name}: ${c.dose} ml/ha (${c.quantityLiters.toFixed(3)} L no total)`).join(' | ');
+    const consumptionText=consumptions.map(c=>`${c.product.name}: ${c.dose} L/ha (${c.quantityLiters.toFixed(3)} L no total)`).join(' | ');
     const userNotes=$('s_notes').value.trim();
     const savedNotes=[userNotes,`Consumo automático: ${consumptionText}`].filter(Boolean).join('\n');
 
@@ -984,7 +984,7 @@ async function addService(){
         product_id:c.product.id,
         quantity:c.quantityLiters,
         movement_type:'out',
-        description:`Consumo do serviço ${createdServiceId}: ${c.product.name} (${c.dose} ml/ha em ${area} ha)`
+        description:`Consumo do serviço ${createdServiceId}: ${c.product.name} (${c.dose} L/ha em ${area} ha)`
       }).select('id').single();
       if(movementError)throw movementError;
       createdMovements.push(movement.id);
