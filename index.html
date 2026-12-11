@@ -228,8 +228,20 @@ th{background:#f5f8f5;color:var(--d)}
 <input id="s_area" type="number" step="0.01" value="0">
 </div>
 <div class="field">
-<label>Produto utilizado</label>
+<label>Produto 1 *</label>
 <select id="s_product"></select>
+</div>
+<div class="field">
+<label>Dose do produto 1 (ml/ha) *</label>
+<input id="s_dose1" type="number" min="0" step="0.1" value="100">
+</div>
+<div class="field">
+<label>Produto 2 *</label>
+<select id="s_product2"></select>
+</div>
+<div class="field">
+<label>Dose do produto 2 (ml/ha) *</label>
+<input id="s_dose2" type="number" min="0" step="0.1" value="100">
 </div>
 <div class="field">
 <label>Preço por hectare (R$)</label>
@@ -613,6 +625,7 @@ async function loadProducts(){
       products.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
 
     $('s_product').innerHTML=o;
+    $('s_product2').innerHTML=o;
     $('m_product').innerHTML=o;
 
     $('productsList').innerHTML=
@@ -809,34 +822,25 @@ async function editService(id){
     const crop=prompt('Cultura:',s.crop||'');
     if(crop===null)return;
 
-    const areaText=prompt('Área em hectares:',s.area_hectares);
-    if(areaText===null)return;
+    const hasAutomaticStock=s.notes?.includes('[[ESTOQUE_AUTO]]');
+    let area=s.area_hectares;
+    let productId=s.product_id;
 
-    const area=Number(areaText.replace(',','.'));
-    if(!Number.isFinite(area)||area<=0){
-      throw Error('Área inválida.');
-    }
+    if(!hasAutomaticStock){
+      const areaText=prompt('Área em hectares:',s.area_hectares);
+      if(areaText===null)return;
+      area=Number(areaText.replace(',','.'));
+      if(!Number.isFinite(area)||area<=0)throw Error('Área inválida.');
 
-    const product=products.find(p=>String(p.id)===String(s.product_id));
-
-    const productName=prompt(
-      'Produto (deixe vazio se não houver):',
-      product?.name||''
-    );
-    if(productName===null)return;
-
-    let productId=null;
-
-    if(productName.trim()){
-      const productMatch=products.filter(p=>
-        p.name.trim().toLowerCase()===productName.trim().toLowerCase()
-      );
-
-      if(productMatch.length!==1){
-        throw Error('Produto não encontrado ou nome duplicado.');
+      const product=products.find(p=>String(p.id)===String(s.product_id));
+      const productName=prompt('Produto (deixe vazio se não houver):',product?.name||'');
+      if(productName===null)return;
+      productId=null;
+      if(productName.trim()){
+        const productMatch=products.filter(p=>p.name.trim().toLowerCase()===productName.trim().toLowerCase());
+        if(productMatch.length!==1)throw Error('Produto não encontrado ou nome duplicado.');
+        productId=productMatch[0].id;
       }
-
-      productId=productMatch[0].id;
     }
 
     const priceText=prompt(
@@ -850,8 +854,11 @@ async function editService(id){
       throw Error('Preço inválido.');
     }
 
-    const notes=prompt('Observações:',s.notes||'');
+    const notes=prompt('Observações:',(s.notes||'').replace(/\s*\|?\s*\[\[ESTOQUE_AUTO\]\][\s\S]*$/,'').trim());
     if(notes===null)return;
+    const savedNotes=hasAutomaticStock
+      ? (notes.trim() ? `${notes.trim()} | ${s.notes.slice(s.notes.indexOf('[[ESTOQUE_AUTO]]'))}` : s.notes.slice(s.notes.indexOf('[[ESTOQUE_AUTO]]')))
+      : notes;
 
     const {error}=await db.from('services').update({
       customer_id:customerMatch[0].id,
@@ -860,7 +867,7 @@ async function editService(id){
       area_hectares:area,
       product_id:productId,
       price_per_hectare:price,
-      notes
+      notes:savedNotes
     }).eq('id',id);
 
     if(error)throw error;
@@ -875,45 +882,138 @@ async function editService(id){
   async function deleteService(id){
   try{
     const confirmDelete=confirm(
-      'Tem certeza que deseja excluir este serviço?'
+      'Tem certeza que deseja excluir este serviço? Se ele tiver gerado baixa automática, os produtos serão devolvidos ao estoque.'
     );
 
     if(!confirmDelete)return;
 
-    const {error}=await db
-      .from('services')
-      .delete()
-      .eq('id',id);
+    const {data:service,error:serviceReadError}=await db.from('services')
+      .select('id,notes').eq('id',id).single();
+    if(serviceReadError)throw serviceReadError;
 
+    let reversed=[];
+    if(service.notes?.includes('[[ESTOQUE_AUTO]]')){
+      const {data:movements,error:movementReadError}=await db.from('stock_movements')
+        .select('id,product_id,quantity')
+        .ilike('description',`Consumo do serviço ${id}:%`);
+      if(movementReadError)throw movementReadError;
+
+      for(const movement of (movements||[])){
+        const product=products.find(p=>String(p.id)===String(movement.product_id));
+        if(!product)throw Error('Não foi possível localizar um produto para devolver ao estoque.');
+        const oldStock=Number(product.current_stock||0);
+        const {error:updateError}=await db.from('products')
+          .update({current_stock:oldStock+Number(movement.quantity||0)})
+          .eq('id',movement.product_id);
+        if(updateError)throw updateError;
+        reversed.push({id:movement.product_id,oldStock});
+      }
+
+      if(movements?.length){
+        const {error:deleteMovementsError}=await db.from('stock_movements')
+          .delete().in('id',movements.map(m=>m.id));
+        if(deleteMovementsError)throw deleteMovementsError;
+      }
+    }
+
+    const {error}=await db.from('services').delete().eq('id',id);
     if(error)throw error;
 
+    await loadProducts();
+    await loadMovements();
     await loadServices();
-    notice('Serviço excluído com sucesso!');
+    await loadDashboard();
+    notice('Serviço excluído e estoque ajustado com sucesso!');
 
   }catch(e){
     notice('Erro ao excluir serviço: '+e.message,true);
   }
   }
 async function addService(){
+  let serviceId=null;
+  const updatedProducts=[];
+  const movementIds=[];
   try{
     const area=Number($('s_area').value||0);
     const price=Number($('s_price').value||0);
+    const product1=products.find(p=>String(p.id)===String($('s_product').value));
+    const product2=products.find(p=>String(p.id)===String($('s_product2').value));
+    const dose1=Number($('s_dose1').value);
+    const dose2=Number($('s_dose2').value);
 
     if(!$('s_customer').value)throw Error('Selecione o cliente.');
     if(area<=0)throw Error('Informe uma área válida.');
+    if(!product1||!product2)throw Error('Selecione os dois produtos utilizados.');
+    if(String(product1.id)===String(product2.id))throw Error('Selecione dois produtos diferentes.');
+    if(!Number.isFinite(dose1)||dose1<0||!Number.isFinite(dose2)||dose2<0||(dose1===0&&dose2===0)){
+      throw Error('Informe doses válidas em ml por hectare.');
+    }
 
-    await insert('services',{
+    // O estoque é controlado em litros: ml/ha x hectares / 1000.
+    const consumptions=[
+      {product:product1,dose:dose1,liters:area*dose1/1000},
+      {product:product2,dose:dose2,liters:area*dose2/1000}
+    ];
+    for(const item of consumptions){
+      if(Number(item.product.current_stock||0)<item.liters){
+        throw Error(`Estoque insuficiente de ${item.product.name}. Necessário: ${item.liters.toLocaleString('pt-BR',{maximumFractionDigits:3})} L; disponível: ${Number(item.product.current_stock||0).toLocaleString('pt-BR')} L.`);
+      }
+    }
+
+    const details=`[[ESTOQUE_AUTO]] Consumo automático: ${product1.name}: ${dose1} ml/ha (${consumptions[0].liters.toLocaleString('pt-BR',{maximumFractionDigits:3})} L); ${product2.name}: ${dose2} ml/ha (${consumptions[1].liters.toLocaleString('pt-BR',{maximumFractionDigits:3})} L).`;
+    const userNotes=$('s_notes').value.trim();
+    const {data:service,error:serviceError}=await db.from('services').insert({
       customer_id:$('s_customer').value,
       service_date:$('s_date').value||today,
       crop:$('s_crop').value,
       area_hectares:area,
-      product_id:$('s_product').value||null,
+      product_id:product1.id,
       price_per_hectare:price,
-      notes:$('s_notes').value
-    });
+      notes:userNotes ? `${userNotes} | ${details}` : details
+    }).select('id').single();
+    if(serviceError)throw serviceError;
+    serviceId=service.id;
 
+    for(const item of consumptions){
+      const oldStock=Number(item.product.current_stock||0);
+      const newStock=oldStock-item.liters;
+      const {error:updateError}=await db.from('products').update({current_stock:newStock}).eq('id',item.product.id);
+      if(updateError)throw updateError;
+      updatedProducts.push({id:item.product.id,oldStock});
+
+      const {data:movement,error:movementError}=await db.from('stock_movements').insert({
+        product_id:item.product.id,
+        quantity:item.liters,
+        movement_type:'out',
+        description:`Consumo do serviço ${serviceId}: ${item.dose} ml/ha em ${area} ha`
+      }).select('id').single();
+      if(movementError)throw movementError;
+      movementIds.push(movement.id);
+    }
+
+    $('s_crop').value='';
+    $('s_area').value='0';
+    $('s_dose1').value='100';
+    $('s_dose2').value='100';
+    $('s_price').value='0';
+    $('s_notes').value='';
+    calcTotal();
+    await loadProducts();
+    await loadMovements();
     await loadServices();
+    await loadDashboard();
+    notice('Serviço salvo! Os dois produtos foram descontados automaticamente do estoque.');
   }catch(e){
+    // Se uma etapa falhar, tenta desfazer as baixas parciais para evitar estoque incorreto.
+    if(movementIds.length){
+      await db.from('stock_movements').delete().in('id',movementIds);
+    }
+    for(const item of updatedProducts){
+      await db.from('products').update({current_stock:item.oldStock}).eq('id',item.id);
+    }
+    if(serviceId){
+      await db.from('services').delete().eq('id',serviceId);
+    }
     notice('Erro ao salvar serviço: '+e.message,true);
   }
 }
