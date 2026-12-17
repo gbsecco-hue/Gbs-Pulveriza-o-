@@ -245,7 +245,14 @@ th{background:#f5f8f5;color:var(--d)}
 </div>
 <div class="field">
 <label>Preço por hectare (R$)</label>
-<input id="s_price" type="number" step="0.01" value="0">
+<input id="s_price" type="number" step="0.01" value="150">
+</div>
+<div class="field">
+<label>Status do pagamento</label>
+<select id="s_status">
+  <option value="pending">Pendente</option>
+  <option value="paid">Pago</option>
+</select>
 </div>
 <div class="field">
 <label>Total calculado (R$)</label>
@@ -757,18 +764,48 @@ async function addProduct(){
   }
 }
 
+const SERVICE_PRODUCT_PRICE_PER_LITER=150;
 function calcTotal(){
-  $('s_total').value=(
-    Number($('s_area').value||0)*Number($('s_price').value||0)
-  ).toLocaleString('pt-BR',{
+  const area=Number($('s_area').value||0);
+  const serviceValue=area*Number($('s_price').value||0);
+  const product1Liters=area*Number($('s_dose1').value||0);
+  const product2Liters=area*Number($('s_dose2').value||0);
+  const productsValue=(product1Liters+product2Liters)*SERVICE_PRODUCT_PRICE_PER_LITER;
+  $('s_total').value=(serviceValue+productsValue).toLocaleString('pt-BR',{
     minimumFractionDigits:2,
     maximumFractionDigits:2
   });
 }
+['s_area','s_price','s_dose1','s_dose2'].forEach(id=>{
+  $(id).addEventListener('input',calcTotal);
+});
 
-$('s_area').addEventListener('input',calcTotal);
-$('s_price').addEventListener('input',calcTotal);
-  
+function serviceFinanceDescription(serviceId, customerName){
+  return `[GBS-SERVICO:${serviceId}] ${customerName}`;
+}
+async function syncServiceFinance(serviceId, customerName, serviceDate, area, pricePerHectare, notes, status='pending'){
+  const consumptionMatch=String(notes||'').match(/Consumo automático:([\\s\\S]*)/);
+  let productLiters=0;
+  if(consumptionMatch){
+    const matches=[...consumptionMatch[1].matchAll(/\\(([0-9]+(?:\\.[0-9]+)?) L no total\\)/g)];
+    productLiters=matches.reduce((sum,m)=>sum+Number(m[1]||0),0);
+  }
+  const amount=(Number(area||0)*Number(pricePerHectare||0))+(productLiters*SERVICE_PRODUCT_PRICE_PER_LITER);
+  const description=serviceFinanceDescription(serviceId,customerName);
+  const {data:existing,error:findError}=await db.from('financial_entries')
+    .select('id').like('description',`[GBS-SERVICO:${serviceId}]%`).limit(1);
+  if(findError)throw findError;
+  const row={description,amount,entry_type:'income',entry_date:serviceDate||today,category:'Serviço',status};
+  if(existing&&existing.length){
+    const {error}=await db.from('financial_entries').update(row).eq('id',existing[0].id);
+    if(error)throw error;
+  }else{
+    const {error}=await db.from('financial_entries').insert(row);
+    if(error)throw error;
+  }
+  return amount;
+}
+
 async function loadServices(){
   try{
     const rows=await getRows('services');
@@ -878,8 +915,11 @@ async function editService(id){
 
     if(error)throw error;
 
+    await syncServiceFinance(id,customerMatch[0].name,date,area,price,s.notes||'','pending');
     await loadServices();
-    notice('Serviço atualizado com sucesso!');
+    await loadFinance();
+    await loadDashboard();
+    notice('Serviço e lançamento financeiro atualizados!');
 
   }catch(e){
     notice('Erro ao editar serviço: '+e.message,true);
@@ -909,9 +949,14 @@ async function deleteService(id){
       if(error)throw error;
     }
 
+    const {error:financeDeleteError}=await db.from('financial_entries')
+      .delete().like('description',`[GBS-SERVICO:${id}]%`);
+    if(financeDeleteError)throw financeDeleteError;
+
     const {error}=await db.from('services').delete().eq('id',id);
     if(error)throw error;
 
+    await loadFinance();
     await loadProducts();
     await loadMovements();
     await loadServices();
@@ -959,6 +1004,7 @@ async function addService(){
 
     const consumptionText=consumptions.map(c=>`${c.product.name}: ${c.dose} L/ha (${c.quantityLiters.toFixed(3)} L no total)`).join(' | ');
     const userNotes=$('s_notes').value.trim();
+    const customerName=customers.find(c=>String(c.id)===String($('s_customer').value))?.name||'Cliente';
     const savedNotes=[userNotes,`Consumo automático: ${consumptionText}`].filter(Boolean).join('\n');
 
     const {data:service,error:serviceError}=await db.from('services').insert({
@@ -990,14 +1036,30 @@ async function addService(){
       createdMovements.push(movement.id);
     }
 
+    const totalService=area*price;
+    const totalProducts=consumptions.reduce((sum,c)=>sum+c.quantityLiters*SERVICE_PRODUCT_PRICE_PER_LITER,0);
+    const totalToFinance=totalService+totalProducts;
+    const {error:financeError}=await db.from('financial_entries').insert({
+      description:serviceFinanceDescription(createdServiceId,customerName),
+      amount:totalToFinance,
+      entry_type:'income',
+      entry_date:$('s_date').value||today,
+      category:'Serviço',
+      status:$('s_status').value
+    });
+    if(financeError)throw financeError;
+
     await loadProducts();
     await loadMovements();
+    await loadFinance();
     await loadServices();
     await loadDashboard();
     $('s_product1').value=''; $('s_product2').value='';
     $('s_dose1').value=''; $('s_dose2').value='';
     $('s_notes').value='';
-    notice(`Serviço salvo! Estoque descontado automaticamente: ${consumptionText}.`);
+    $('s_status').value='pending';
+    calcTotal();
+    notice(`Serviço salvo! Total de ${money(totalToFinance)} lançado automaticamente no Financeiro. Estoque descontado: ${consumptionText}.`);
   }catch(e){
     // Tenta desfazer alterações parciais para evitar estoque/movimentações inconsistentes.
     if(createdMovements.length){
@@ -1007,6 +1069,8 @@ async function addService(){
       await db.from('products').update({current_stock:item.oldStock}).eq('id',item.productId);
     }
     if(createdServiceId){
+      await db.from('financial_entries').delete()
+        .like('description',`[GBS-SERVICO:${createdServiceId}]%`);
       await db.from('services').delete().eq('id',createdServiceId);
     }
     notice('Erro ao salvar serviço: '+e.message,true);
