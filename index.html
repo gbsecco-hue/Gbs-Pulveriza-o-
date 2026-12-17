@@ -65,7 +65,7 @@ th{background:#f5f8f5;color:var(--d)}
 
 <header>
 <h1>GBS Pulverização</h1>
-<p>Sistema de gestão • Clientes, serviços, estoque e financeiro</p>
+<p>Sistema de gestão • Clientes, serviços e financeiro</p>
 </header>
 
 <main>
@@ -100,9 +100,7 @@ th{background:#f5f8f5;color:var(--d)}
 <nav class="tabs" id="tabs">
 <button class="active" data-tab="dashboard">Painel</button>
 <button data-tab="customers">Clientes</button>
-<button data-tab="products">Produtos</button>
 <button data-tab="services">Serviços</button>
-<button data-tab="stock">Mov. estoque</button>
 <button data-tab="finance">Financeiro</button>
 </nav>
 <div id="notice" class="msg hidden"></div>
@@ -111,10 +109,6 @@ th{background:#f5f8f5;color:var(--d)}
   <p class="muted">Resumo da sua empresa</p>
 
   <div class="grid">
-    <div class="panel">
-      <h3>Produtos cadastrados</h3>
-      <h2 id="dashProducts">0</h2>
-    </div>
 
     <div class="panel">
       <h3>Clientes cadastrados</h3>
@@ -126,10 +120,6 @@ th{background:#f5f8f5;color:var(--d)}
       <h2 id="dashServices">0</h2>
     </div>
 
-    <div class="panel">
-      <h3>Produtos com estoque baixo</h3>
-      <h2 id="dashLowStock">0</h2>
-    </div>
  <div class="panel">
       <h3>Saldo financeiro</h3>
       <h2 id="dashBalance">R$ 0,00</h2>
@@ -164,50 +154,6 @@ th{background:#f5f8f5;color:var(--d)}
 <div id="customersList" class="tablewrap"></div>
 </section>
 
-<section id="products" class="panel module hidden">
-<h2>Produtos e adjuvantes</h2>
-<div class="grid">
-<div class="field">
-<label>Nome *</label>
-<input id="p_name">
-</div>
-<div class="field">
-<label>Categoria</label>
-<select id="p_category">
-  <option value="agricultural">Produto agrícola</option>
-  <option value="adjuvant">Adjuvante</option>
-  <option value="parts">Peças</option>
-  <option value="oil">Óleo</option>
-</select>
-</div>
-<div class="field">
-<label>Unidade</label>
-<input id="p_unit" placeholder="L, kg, unidade">
-</div>
-<div class="field">
-<label>Estoque atual</label>
-<input id="p_stock" type="number" step="0.01" value="0">
-</div>
-<div class="field">
-<label>Estoque mínimo</label>
-<input id="p_min" type="number" step="0.01" value="0">
-</div>
-<div class="field">
-<label>Custo unitário (R$)</label>
-<input id="p_cost" type="number" step="0.01" value="0">
-</div>
-<div class="field">
-<label>Observações</label>
-<input id="p_notes">
-</div>
-</div>
-<div class="actions">
-<button class="primary" onclick="addProduct()">Salvar produto</button>
-<button class="secondary" onclick="loadProducts()">Atualizar</button>
-</div>
-<div id="productsList" class="tablewrap"></div>
-</section>
-
 <section id="services" class="panel module hidden">
 <h2>Registro de serviços</h2>
 <div class="grid">
@@ -228,16 +174,16 @@ th{background:#f5f8f5;color:var(--d)}
 <input id="s_area" type="number" step="0.01" value="0">
 </div>
 <div class="field">
-<label>Produto 1 *</label>
-<select id="s_product1"></select>
+<label>Nome do produto 1 (opcional)</label>
+<input id="s_product1" placeholder="Ex.: AgroFix">
 </div>
 <div class="field">
 <label>Dose do produto 1 (L/ha)</label>
 <input id="s_dose1" type="number" min="0" step="0.001" placeholder="Ex.: 0,1">
 </div>
 <div class="field">
-<label>Produto 2 (opcional)</label>
-<select id="s_product2"></select>
+<label>Nome do produto 2 (opcional)</label>
+<input id="s_product2" placeholder="Ex.: Limone">
 </div>
 <div class="field">
 <label>Dose do produto 2 (L/ha)</label>
@@ -268,36 +214,6 @@ th{background:#f5f8f5;color:var(--d)}
 <button class="secondary" onclick="loadServices()">Atualizar</button>
 </div>
 <div id="servicesList" class="tablewrap"></div>
-</section>
-
-<section id="stock" class="panel module hidden">
-<h2>Movimentação de estoque</h2>
-<div class="grid">
-<div class="field">
-<label>Produto *</label>
-<select id="m_product"></select>
-</div>
-<div class="field">
-<label>Movimento</label>
-<select id="m_type">
-  <option value="in">Entrada</option>
-  <option value="out">Saída</option>
-</select>
-</div>
-<div class="field">
-<label>Quantidade *</label>
-<input id="m_quantity" type="number" step="0.01">
-</div>
-<div class="field">
-<label>Descrição</label>
-<input id="m_description">
-</div>
-</div>
-<div class="actions">
-<button class="primary" onclick="addMovement()">Registrar movimento</button>
-<button class="secondary" onclick="loadMovements()">Atualizar</button>
-</div>
-<div id="stockList" class="tablewrap"></div>
 </section>
 
 <section id="finance" class="panel module hidden">
@@ -373,7 +289,7 @@ const SUPABASE_KEY='sb_publishable_215iD-LifHvi_Zu_XKJ7UQ_k6zOYNAx';
 
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
-let customers=[],products=[];
+let customers=[];
 
 const today=new Date().toISOString().slice(0,10);
 $('s_date').value=today;
@@ -510,9 +426,7 @@ function table(id,heads,rows){
 async function startApp(){
   try{
     await loadCustomers();
-    await loadProducts();
     await loadServices();
-    await loadMovements();
     await loadFinance();
     await loadDashboard();
   }catch(e){
@@ -523,10 +437,6 @@ async function loadDashboard(){
   try{
     const services = await getRows('services');
     const finance = await getRows('financial_entries');
-
-    const lowStock = products.filter(p =>
-      Number(p.current_stock || 0) <= Number(p.minimum_stock || 0)
-    );
 
     const paid = finance.filter(x => x.status === 'paid');
 
@@ -539,9 +449,7 @@ async function loadDashboard(){
       .reduce((sum,x) => sum + Number(x.amount || 0),0);
 
     $('dashCustomers').textContent = customers.length;
-    $('dashProducts').textContent = products.length;
     $('dashServices').textContent = services.length;
-    $('dashLowStock').textContent = lowStock.length;
     $('dashBalance').textContent = money(income - expense);
 
   }catch(e){
@@ -624,146 +532,6 @@ async function addCustomer(){
   }
 }
 
-async function loadProducts(){
-  try{
-    products=await getRows('products');
-
-    const o='<option value="">Selecione</option>'+
-      products.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
-
-    $('s_product1').innerHTML=o;
-    $('s_product2').innerHTML='<option value="">Nenhum segundo produto</option>'+o.replace('<option value="">Selecione</option>','');
-    $('m_product').innerHTML=o;
-
-    $('productsList').innerHTML=
-      '<table><thead><tr>'+
-      ['Produto','Categoria','Unidade','Estoque','Mínimo','Custo unitário','Ações']
-      .map(x=>'<th>'+x+'</th>').join('')+
-      '</tr></thead><tbody>'+
-      products.map(x=>`<tr>
-        <td>${esc(x.name)}</td>
-        <td>${esc(x.category)}</td>
-        <td>${esc(x.unit)}</td>
-        <td>${esc(x.current_stock)}</td>
-        <td>${esc(x.minimum_stock)}</td>
-        <td>${money(x.unit_cost)}</td>
-        <td>
-          <button class="secondary" onclick="editProduct('${esc(x.id)}')">Editar</button>
-          <button class="secondary" onclick="deleteProduct('${esc(x.id)}')">Excluir</button>
-        </td>
-      </tr>`).join('')+
-      '</tbody></table>';
-
-  }catch(e){
-    notice('Produtos: '+e.message,true);
-  }
-}
-
-async function editProduct(id){
-  try{
-    const p=products.find(x=>String(x.id)===String(id));
-    if(!p)throw Error('Produto não encontrado.');
-
-    const value=prompt(
-      'Digite o novo custo unitário (R$):',
-      p.unit_cost ?? 0
-    );
-
-    if(value===null)return;
-
-    const cost=Number(value.replace(',','.'));
-
-    if(!Number.isFinite(cost)||cost<0){
-      throw Error('Informe um preço válido.');
-    }
-
-    const {error}=await db
-      .from('products')
-      .update({unit_cost:cost})
-      .eq('id',id);
-
-    if(error)throw error;
-
-    await loadProducts();
-    notice('Preço atualizado com sucesso!');
-
-  }catch(e){
-    notice('Erro ao editar preço: '+e.message,true);
-  }
-}
-
-async function deleteProduct(id){
-  try{
-    const p=products.find(x=>String(x.id)===String(id));
-    if(!p)throw Error('Produto não encontrado.');
-
-    if(!confirm(`Excluir ${p.name} e suas movimentações?`))return;
-
-    const {data:deleted,error:deleteError}=await db
-      .from('stock_movements')
-      .delete()
-      .eq('product_id',id)
-      .select('id');
-
-    if(deleteError)throw deleteError;
-
-    console.log('Movimentações excluídas:',deleted);
-
-    const {data:remaining,error:checkError}=await db
-      .from('stock_movements')
-      .select('id')
-      .eq('product_id',id);
-
-    if(checkError)throw checkError;
-
-    if(remaining && remaining.length>0){
-      throw Error(
-        `Ainda existem ${remaining.length} movimentações vinculadas. Verifique as permissões do Supabase.`
-      );
-    }
-
-    const {error}=await db
-      .from('products')
-      .delete()
-      .eq('id',id);
-
-    if(error)throw error;
-
-    await loadProducts();
-    await loadDashboard();
-
-    notice('Produto excluído!');
-
-  }catch(e){
-    notice('Erro ao excluir produto: '+e.message,true);
-  }
-}  
-  
-async function addProduct(){
-  try{
-    const name=$('p_name').value.trim();
-    if(!name)throw Error('Informe o nome.');
-
-    await insert('products',{
-      name,
-      category:$('p_category').value,
-      unit:$('p_unit').value,
-      current_stock:Number($('p_stock').value||0),
-      minimum_stock:Number($('p_min').value||0),
-      unit_cost:Number($('p_cost').value||0),
-      notes:$('p_notes').value
-    });
-
-    ['p_name','p_unit','p_notes'].forEach(i=>$(i).value='');
-
-    await loadProducts();
-    await loadDashboard();
-
-  }catch(e){
-    notice('Erro ao salvar produto: '+e.message,true);
-  }
-}
-
 const SERVICE_PRODUCT_PRICE_PER_LITER=150;
 function calcTotal(){
   const area=Number($('s_area').value||0);
@@ -780,22 +548,33 @@ function calcTotal(){
   $(id).addEventListener('input',calcTotal);
 });
 
+function serviceProductLiters(notes){
+  const match=String(notes||'').match(/Consumo automático:([\s\S]*)/);
+  if(!match)return 0;
+  return [...match[1].matchAll(/\(([0-9]+(?:\.[0-9]+)?) L no total\)/g)]
+    .reduce((sum,m)=>sum+Number(m[1]||0),0);
+}
+function serviceTotal(area,price,notes){
+  return Number(area||0)*Number(price||0)+serviceProductLiters(notes)*SERVICE_PRODUCT_PRICE_PER_LITER;
+}
+
 function serviceFinanceDescription(serviceId, customerName){
   return `[GBS-SERVICO:${serviceId}] ${customerName}`;
 }
 async function syncServiceFinance(serviceId, customerName, serviceDate, area, pricePerHectare, notes, status='pending'){
-  const consumptionMatch=String(notes||'').match(/Consumo automático:([\\s\\S]*)/);
+  const consumptionMatch=String(notes||'').match(/Consumo automático:([\s\S]*)/);
   let productLiters=0;
   if(consumptionMatch){
-    const matches=[...consumptionMatch[1].matchAll(/\\(([0-9]+(?:\\.[0-9]+)?) L no total\\)/g)];
+    const matches=[...consumptionMatch[1].matchAll(/\(([0-9]+(?:\.[0-9]+)?) L no total\)/g)];
     productLiters=matches.reduce((sum,m)=>sum+Number(m[1]||0),0);
   }
   const amount=(Number(area||0)*Number(pricePerHectare||0))+(productLiters*SERVICE_PRODUCT_PRICE_PER_LITER);
   const description=serviceFinanceDescription(serviceId,customerName);
   const {data:existing,error:findError}=await db.from('financial_entries')
-    .select('id').like('description',`[GBS-SERVICO:${serviceId}]%`).limit(1);
+    .select('id,status').like('description',`[GBS-SERVICO:${serviceId}]%`).limit(1);
   if(findError)throw findError;
-  const row={description,amount,entry_type:'income',entry_date:serviceDate||today,category:'Serviço',status};
+  const effectiveStatus=(existing&&existing.length)?existing[0].status:status;
+  const row={description,amount,entry_type:'income',entry_date:serviceDate||today,category:'Serviço',status:effectiveStatus};
   if(existing&&existing.length){
     const {error}=await db.from('financial_entries').update(row).eq('id',existing[0].id);
     if(error)throw error;
@@ -819,7 +598,7 @@ async function loadServices(){
         x.crop,
         x.area_hectares,
         money(x.price_per_hectare),
-        money(x.total_amount)
+        money(serviceTotal(x.area_hectares,x.price_per_hectare,x.notes))
       ]),
       rows.map(x=>
         `<button class="secondary" onclick="editService('${esc(x.id)}')">Editar</button>
@@ -834,433 +613,106 @@ async function editService(id){
   try{
     const rows=await getRows('services');
     const s=rows.find(x=>String(x.id)===String(id));
-
     if(!s)throw Error('Serviço não encontrado.');
-
     const customer=customers.find(c=>String(c.id)===String(s.customer_id));
-
-    const customerName=prompt(
-      'Nome do cliente:',
-      customer?.name||''
-    );
+    const customerName=prompt('Nome do cliente:',customer?.name||'');
     if(customerName===null)return;
-
-    const customerMatch=customers.filter(c=>
-      c.name.trim().toLowerCase()===customerName.trim().toLowerCase()
-    );
-
-    if(customerMatch.length!==1){
-      throw Error('Cliente não encontrado ou nome duplicado.');
-    }
-
-    const date=prompt('Data (AAAA-MM-DD):',s.service_date);
-    if(date===null)return;
-
-    const crop=prompt('Cultura:',s.crop||'');
-    if(crop===null)return;
-
-    const areaText=prompt('Área em hectares:',s.area_hectares);
-    if(areaText===null)return;
-
+    const customerMatch=customers.filter(c=>c.name.trim().toLowerCase()===customerName.trim().toLowerCase());
+    if(customerMatch.length!==1)throw Error('Cliente não encontrado ou nome duplicado.');
+    const date=prompt('Data (AAAA-MM-DD):',s.service_date); if(date===null)return;
+    const crop=prompt('Cultura:',s.crop||''); if(crop===null)return;
+    const areaText=prompt('Área em hectares:',s.area_hectares); if(areaText===null)return;
     const area=Number(areaText.replace(',','.'));
-    if(!Number.isFinite(area)||area<=0){
-      throw Error('Área inválida.');
-    }
-
-    const product=products.find(p=>String(p.id)===String(s.product_id));
-
-    const productName=prompt(
-      'Produto (deixe vazio se não houver):',
-      product?.name||''
-    );
-    if(productName===null)return;
-
-    let productId=null;
-
-    if(productName.trim()){
-      const productMatch=products.filter(p=>
-        p.name.trim().toLowerCase()===productName.trim().toLowerCase()
-      );
-
-      if(productMatch.length!==1){
-        throw Error('Produto não encontrado ou nome duplicado.');
-      }
-
-      productId=productMatch[0].id;
-    }
-
-    const priceText=prompt(
-      'Preço por hectare (R$):',
-      s.price_per_hectare
-    );
-    if(priceText===null)return;
-
+    if(!Number.isFinite(area)||area<=0)throw Error('Área inválida.');
+    const oldNotes=String(s.notes||'');
+    const productSection=(oldNotes.match(/Consumo automático:([^\n]*)/)||[])[1]||'';
+    const oldProducts=[...productSection.matchAll(/([^:|]+):\s*([0-9]+(?:\.[0-9]+)?) L\/ha \(([0-9]+(?:\.[0-9]+)?) L no total\)/g)];
+    const name1=prompt('Nome do produto 1 (opcional):',oldProducts[0]?.[1]?.trim()||''); if(name1===null)return;
+    const dose1Text=prompt('Dose do produto 1 (L/ha):',oldProducts[0]?.[2]||'0'); if(dose1Text===null)return;
+    const dose1=Number(dose1Text.replace(',','.'))||0;
+    const name2=prompt('Nome do produto 2 (opcional):',oldProducts[1]?.[1]?.trim()||''); if(name2===null)return;
+    const dose2Text=prompt('Dose do produto 2 (L/ha):',oldProducts[1]?.[2]||'0'); if(dose2Text===null)return;
+    const dose2=Number(dose2Text.replace(',','.'))||0;
+    if(dose1<0||dose2<0)throw Error('As doses não podem ser negativas.');
+    const priceText=prompt('Preço por hectare (R$):',s.price_per_hectare); if(priceText===null)return;
     const price=Number(priceText.replace(',','.'));
-    if(!Number.isFinite(price)||price<0){
-      throw Error('Preço inválido.');
-    }
-
-    const notes=prompt('Observações:',s.notes||'');
-    if(notes===null)return;
-
+    if(!Number.isFinite(price)||price<0)throw Error('Preço inválido.');
+    const userNotes=prompt('Observações:',oldNotes.replace(/Consumo automático:[^\n]*\n?/,'').replace(/^Observações:\s*/,''));
+    if(userNotes===null)return;
+    const details=[];
+    if(name1.trim()&&dose1>0)details.push(`${name1.trim()}: ${dose1} L/ha (${(dose1*area).toFixed(3)} L no total)`);
+    if(name2.trim()&&dose2>0)details.push(`${name2.trim()}: ${dose2} L/ha (${(dose2*area).toFixed(3)} L no total)`);
+    const notes=[details.length?'Consumo automático: '+details.join(' | '):'',userNotes.trim()?'Observações: '+userNotes.trim():''].filter(Boolean).join('\n');
     const {error}=await db.from('services').update({
-      customer_id:customerMatch[0].id,
-      service_date:date,
-      crop,
-      area_hectares:area,
-      product_id:productId,
-      price_per_hectare:price,
-      notes
+      customer_id:customerMatch[0].id,service_date:date,crop,area_hectares:area,
+      product_id:null,price_per_hectare:price,notes
     }).eq('id',id);
-
     if(error)throw error;
-
-    await syncServiceFinance(id,customerMatch[0].name,date,area,price,s.notes||'','pending');
-    await loadServices();
-    await loadFinance();
-    await loadDashboard();
+    await syncServiceFinance(id,customerMatch[0].name,date,area,price,notes,'pending');
+    await loadServices(); await loadFinance(); await loadDashboard();
     notice('Serviço e lançamento financeiro atualizados!');
-
-  }catch(e){
-    notice('Erro ao editar serviço: '+e.message,true);
-  }
+  }catch(e){notice('Erro ao editar serviço: '+e.message,true);}
 }
 async function deleteService(id){
   try{
-    if(!confirm('Tem certeza que deseja excluir este serviço? O consumo automático será devolvido ao estoque.'))return;
-
-    const {data:movements,error:movementError}=await db
-      .from('stock_movements')
-      .select('*')
-      .ilike('description',`Consumo do serviço ${id}:%`);
-    if(movementError)throw movementError;
-
-    // Devolve ao estoque somente as saídas criadas automaticamente por este serviço.
-    for(const movement of (movements||[])){
-      const product=products.find(p=>String(p.id)===String(movement.product_id));
-      if(!product)throw Error('Não foi possível localizar um produto consumido pelo serviço.');
-      const newStock=Number(product.current_stock||0)+Number(movement.quantity||0);
-      const {error}=await db.from('products').update({current_stock:newStock}).eq('id',product.id);
-      if(error)throw error;
-    }
-
-    if((movements||[]).length){
-      const {error}=await db.from('stock_movements').delete().in('id',movements.map(m=>m.id));
-      if(error)throw error;
-    }
-
-    const {error:financeDeleteError}=await db.from('financial_entries')
-      .delete().like('description',`[GBS-SERVICO:${id}]%`);
+    if(!confirm('Tem certeza que deseja excluir este serviço e seu lançamento financeiro?'))return;
+    const {error:financeDeleteError}=await db.from('financial_entries').delete().like('description',`[GBS-SERVICO:${id}]%`);
     if(financeDeleteError)throw financeDeleteError;
-
     const {error}=await db.from('services').delete().eq('id',id);
     if(error)throw error;
-
-    await loadFinance();
-    await loadProducts();
-    await loadMovements();
-    await loadServices();
-    await loadDashboard();
-    notice('Serviço excluído e consumo devolvido ao estoque.');
-  }catch(e){
-    notice('Erro ao excluir serviço: '+e.message,true);
-  }
+    await loadFinance(); await loadServices(); await loadDashboard();
+    notice('Serviço e lançamento financeiro excluídos.');
+  }catch(e){notice('Erro ao excluir serviço: '+e.message,true);}
 }
-
 async function addService(){
-  const changedStocks=[];
-  const createdMovements=[];
   let createdServiceId=null;
   try{
     const area=Number($('s_area').value||0);
     const price=Number($('s_price').value||0);
-    const id1=$('s_product1').value;
-    const id2=$('s_product2').value;
+    const name1=$('s_product1').value.trim();
+    const name2=$('s_product2').value.trim();
     const dose1=Number($('s_dose1').value||0);
     const dose2=Number($('s_dose2').value||0);
-
     if(!$('s_customer').value)throw Error('Selecione o cliente.');
     if(!Number.isFinite(area)||area<=0)throw Error('Informe uma área válida.');
-    if(!id1)throw Error('Selecione o produto 1.');
-    if(id1&&dose1<=0)throw Error('Informe a dose do produto 1 em L/ha.');
-    if(id2&&dose2<=0)throw Error('Informe a dose do produto 2 em L/ha.');
-    if(id1&&id2&&id1===id2)throw Error('Selecione produtos diferentes.');
-
-    const consumptions=[];
-    for(const [productId,dose,label] of [[id1,dose1,'Produto 1'],[id2,dose2,'Produto 2']]){
-      if(!productId)continue;
-      const product=products.find(p=>String(p.id)===String(productId));
-      if(!product)throw Error(`${label}: produto não encontrado. Atualize a lista de produtos.`);
-      const unit=String(product.unit||'').trim().toLowerCase();
-      if(!['l','lt','litro','litros'].includes(unit)){
-        throw Error(`O produto ${product.name} precisa estar cadastrado com unidade L para o desconto automático.`);
-      }
-      const quantityLiters=dose*area;
-      if(Number(product.current_stock||0)<quantityLiters){
-        throw Error(`Estoque insuficiente de ${product.name}. Necessário: ${quantityLiters.toFixed(3)} L; disponível: ${Number(product.current_stock||0).toFixed(3)} L.`);
-      }
-      consumptions.push({product, dose, quantityLiters});
-    }
-
-    const consumptionText=consumptions.map(c=>`${c.product.name}: ${c.dose} L/ha (${c.quantityLiters.toFixed(3)} L no total)`).join(' | ');
+    if(price<0||dose1<0||dose2<0)throw Error('Confira os valores informados.');
+    if(name1&&dose1<=0)throw Error('Informe a dose do produto 1 em L/ha.');
+    if(name2&&dose2<=0)throw Error('Informe a dose do produto 2 em L/ha.');
+    if(dose1>0&&!name1)throw Error('Informe o nome do produto 1.');
+    if(dose2>0&&!name2)throw Error('Informe o nome do produto 2.');
+    const details=[];
+    if(name1&&dose1>0)details.push(`${name1}: ${dose1} L/ha (${(dose1*area).toFixed(3)} L no total)`);
+    if(name2&&dose2>0)details.push(`${name2}: ${dose2} L/ha (${(dose2*area).toFixed(3)} L no total)`);
     const userNotes=$('s_notes').value.trim();
+    const savedNotes=[details.length?'Consumo automático: '+details.join(' | '):'',userNotes?'Observações: '+userNotes:''].filter(Boolean).join('\n');
     const customerName=customers.find(c=>String(c.id)===String($('s_customer').value))?.name||'Cliente';
-    const savedNotes=[userNotes,`Consumo automático: ${consumptionText}`].filter(Boolean).join('\n');
-
+    const serviceDate=$('s_date').value||today;
     const {data:service,error:serviceError}=await db.from('services').insert({
-      customer_id:$('s_customer').value,
-      service_date:$('s_date').value||today,
-      crop:$('s_crop').value,
-      area_hectares:area,
-      product_id:consumptions[0]?.product.id||null,
-      price_per_hectare:price,
-      notes:savedNotes
+      customer_id:$('s_customer').value,service_date:serviceDate,crop:$('s_crop').value,
+      area_hectares:area,product_id:null,price_per_hectare:price,notes:savedNotes
     }).select('id').single();
     if(serviceError)throw serviceError;
     createdServiceId=service.id;
-
-    for(const c of consumptions){
-      const oldStock=Number(c.product.current_stock||0);
-      const newStock=oldStock-c.quantityLiters;
-      const {error:stockError}=await db.from('products').update({current_stock:newStock}).eq('id',c.product.id);
-      if(stockError)throw stockError;
-      changedStocks.push({productId:c.product.id,oldStock});
-
-      const {data:movement,error:movementError}=await db.from('stock_movements').insert({
-        product_id:c.product.id,
-        quantity:c.quantityLiters,
-        movement_type:'out',
-        description:`Consumo do serviço ${createdServiceId}: ${c.product.name} (${c.dose} L/ha em ${area} ha)`
-      }).select('id').single();
-      if(movementError)throw movementError;
-      createdMovements.push(movement.id);
-    }
-
-    const totalService=area*price;
-    const totalProducts=consumptions.reduce((sum,c)=>sum+c.quantityLiters*SERVICE_PRODUCT_PRICE_PER_LITER,0);
-    const totalToFinance=totalService+totalProducts;
+    const liters=(dose1*area)+(dose2*area);
+    const totalToFinance=(area*price)+(liters*SERVICE_PRODUCT_PRICE_PER_LITER);
     const {error:financeError}=await db.from('financial_entries').insert({
-      description:serviceFinanceDescription(createdServiceId,customerName),
-      amount:totalToFinance,
-      entry_type:'income',
-      entry_date:$('s_date').value||today,
-      category:'Serviço',
-      status:$('s_status').value
+      description:serviceFinanceDescription(createdServiceId,customerName),amount:totalToFinance,
+      entry_type:'income',entry_date:serviceDate,category:'Serviço',status:$('s_status').value
     });
     if(financeError)throw financeError;
-
-    await loadProducts();
-    await loadMovements();
-    await loadFinance();
-    await loadServices();
-    await loadDashboard();
-    $('s_product1').value=''; $('s_product2').value='';
-    $('s_dose1').value=''; $('s_dose2').value='';
-    $('s_notes').value='';
-    $('s_status').value='pending';
-    calcTotal();
-    notice(`Serviço salvo! Total de ${money(totalToFinance)} lançado automaticamente no Financeiro. Estoque descontado: ${consumptionText}.`);
+    await loadFinance(); await loadServices(); await loadDashboard();
+    ['s_product1','s_product2','s_dose1','s_dose2','s_notes'].forEach(i=>$(i).value='');
+    $('s_status').value='pending'; calcTotal();
+    notice(`Serviço salvo! ${money(totalToFinance)} lançado automaticamente no Financeiro. Produtos cobrados conforme a dose informada.`);
   }catch(e){
-    // Tenta desfazer alterações parciais para evitar estoque/movimentações inconsistentes.
-    if(createdMovements.length){
-      await db.from('stock_movements').delete().in('id',createdMovements);
-    }
-    for(const item of changedStocks){
-      await db.from('products').update({current_stock:item.oldStock}).eq('id',item.productId);
-    }
     if(createdServiceId){
-      await db.from('financial_entries').delete()
-        .like('description',`[GBS-SERVICO:${createdServiceId}]%`);
+      await db.from('financial_entries').delete().like('description',`[GBS-SERVICO:${createdServiceId}]%`);
       await db.from('services').delete().eq('id',createdServiceId);
     }
     notice('Erro ao salvar serviço: '+e.message,true);
   }
 }
 
-async function loadMovements(){
-  try{
-    const rows=await getRows('stock_movements');
-
-    tableWithActions(
-      'stockList',
-      ['Data','Produto','Movimento','Quantidade','Descrição'],
-      rows.map(x=>[
-        x.created_at?.slice(0,10),
-        products.find(p=>p.id===x.product_id)?.name||'—',
-        x.movement_type==='in'?'Entrada':'Saída',
-        x.quantity,
-        x.description
-      ]),
-      rows.map(x=>
-        `<button class="secondary" onclick="editMovement('${esc(x.id)}')">Editar</button>`
-      )
-    );
-    }catch(e){
-    notice('Estoque: '+e.message,true);
-  }
-}
-
-async function editMovement(id){
-  try{
-    const rows=await getRows('stock_movements');
-    const m=rows.find(x=>String(x.id)===String(id));
-
-    if(!m)throw Error('Movimentação não encontrada.');
-
-    const oldProduct=products.find(p=>String(p.id)===String(m.product_id));
-    if(!oldProduct)throw Error('Produto original não encontrado.');
-
-    const names=products.map(p=>p.name).join(', ');
-    const productName=prompt('Nome do produto:\n'+names,oldProduct.name);
-    if(productName===null)return;
-
-    const matches=products.filter(p=>
-      p.name.trim().toLowerCase()===productName.trim().toLowerCase()
-    );
-
-    if(matches.length!==1){
-      throw Error('Produto não encontrado ou nome duplicado.');
-    }
-
-    const newProduct=matches[0];
-
-    const type=prompt('Tipo: digite in para Entrada ou out para Saída:',m.movement_type);
-    if(type===null)return;
-    if(!['in','out'].includes(type.trim().toLowerCase())){
-      throw Error('Digite in ou out.');
-    }
-
-    const newType=type.trim().toLowerCase();
-
-    const quantityText=prompt('Quantidade:',m.quantity);
-    if(quantityText===null)return;
-    const newQuantity=Number(quantityText.replace(',','.'));
-
-    if(!Number.isFinite(newQuantity)||newQuantity<=0){
-      throw Error('Quantidade inválida.');
-    }
-
-    const description=prompt('Descrição:',m.description||'');
-    if(description===null)return;
-
-    const oldSign=m.movement_type==='in'?1:-1;
-    const newSign=newType==='in'?1:-1;
-
-    const balances={};
-    balances[m.product_id]=Number(oldProduct.current_stock||0)-(oldSign*Number(m.quantity));
-
-    const currentNewBalance=String(newProduct.id)===String(m.product_id)
-      ? balances[m.product_id]
-      : Number(newProduct.current_stock||0);
-
-    const newBalance=currentNewBalance+(newSign*newQuantity);
-
-    if(balances[m.product_id]<0||newBalance<0){
-      throw Error('Estoque insuficiente para essa alteração.');
-    }
-
-    const oldBalance=Number(oldProduct.current_stock||0);
-    const newProductOldBalance=Number(newProduct.current_stock||0);
-
-    const {error:e1}=await db.from('products')
-      .update({current_stock:balances[m.product_id]})
-      .eq('id',m.product_id);
-
-    if(e1)throw e1;
-
-    if(String(newProduct.id)!==String(m.product_id)){
-      const {error:e2}=await db.from('products')
-        .update({current_stock:newBalance})
-        .eq('id',newProduct.id);
-
-      if(e2){
-        await db.from('products')
-          .update({current_stock:oldBalance})
-          .eq('id',m.product_id);
-        throw e2;
-      }
-    }else{
-      const {error:e2}=await db.from('products')
-        .update({current_stock:newBalance})
-        .eq('id',m.product_id);
-
-      if(e2)throw e2;
-    }
-
-    const {error:e3}=await db.from('stock_movements')
-      .update({
-        product_id:newProduct.id,
-        movement_type:newType,
-        quantity:newQuantity,
-        description
-      })
-      .eq('id',id);
-
-    if(e3){
-      await db.from('products')
-        .update({current_stock:oldBalance})
-        .eq('id',m.product_id);
-
-      if(String(newProduct.id)!==String(m.product_id)){
-        await db.from('products')
-          .update({current_stock:newProductOldBalance})
-          .eq('id',newProduct.id);
-      }
-
-      throw e3;
-    }
-
-    await loadProducts();
-    await loadMovements();
-    notice('Movimentação e estoque atualizados!');
-  }catch(e){
-    notice('Erro ao editar movimentação: '+e.message,true);
-  }
-}
-
-async function addMovement(){
-  try{
-    const id=$('m_product').value;
-    const type=$('m_type').value;
-    const q=Number($('m_quantity').value);
-
-    if(!id)throw Error('Selecione um produto.');
-    if(q<=0)throw Error('Informe uma quantidade válida.');
-
-    const p=products.find(x=>x.id===id);
-    const saldo=Number(p.current_stock||0)+(type==='in'?q:-q);
-
-    if(saldo<0)throw Error('Estoque insuficiente.');
-
-    const {error:e1}=await db.from('stock_movements').insert({
-      product_id:id,
-      quantity:q,
-      movement_type:type,
-      description:$('m_description').value
-    });
-
-    if(e1)throw e1;
-
-    const {error:e2}=await db.from('products')
-      .update({current_stock:saldo})
-      .eq('id',id);
-
-    if(e2){
-      throw Error('Movimento salvo, mas o saldo não foi atualizado: '+e2.message);
-    }
-
-    $('m_quantity').value='';
-    $('m_description').value='';
-
-    await loadProducts();
-    await loadMovements();
-
-    notice('Movimentação registrada e saldo atualizado.');
-  }catch(e){
-    notice('Estoque: '+e.message,true);
-  }
-}
-  
 async function loadFinance(){
   try{
     const rows=await getRows('financial_entries');
