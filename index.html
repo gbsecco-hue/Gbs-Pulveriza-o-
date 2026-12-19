@@ -532,43 +532,43 @@ async function addCustomer(){
   }
 }
 
-const SERVICE_PRODUCT_PRICE_PER_LITER=150;
+const SERVICE_PRODUCT_DEFAULT_PRICE_PER_LITER=150;
+const SERVICE_PRODUCT_PRICES={agrofix:130,limone:170};
+function serviceProductPrice(name){
+  const normalized=String(name||'').trim().toLowerCase();
+  return SERVICE_PRODUCT_PRICES[normalized]??SERVICE_PRODUCT_DEFAULT_PRICE_PER_LITER;
+}
 function calcTotal(){
   const area=Number($('s_area').value||0);
   const serviceValue=area*Number($('s_price').value||0);
   const product1Liters=area*Number($('s_dose1').value||0);
   const product2Liters=area*Number($('s_dose2').value||0);
-  const productsValue=(product1Liters+product2Liters)*SERVICE_PRODUCT_PRICE_PER_LITER;
+  const productsValue=product1Liters*serviceProductPrice($('s_product1').value)
+    +product2Liters*serviceProductPrice($('s_product2').value);
   $('s_total').value=(serviceValue+productsValue).toLocaleString('pt-BR',{
     minimumFractionDigits:2,
     maximumFractionDigits:2
   });
 }
-['s_area','s_price','s_dose1','s_dose2'].forEach(id=>{
+['s_area','s_price','s_dose1','s_dose2','s_product1','s_product2'].forEach(id=>{
   $(id).addEventListener('input',calcTotal);
 });
 
-function serviceProductLiters(notes){
+function serviceProductValue(notes){
   const match=String(notes||'').match(/Consumo automático:([\s\S]*)/);
   if(!match)return 0;
-  return [...match[1].matchAll(/\(([0-9]+(?:\.[0-9]+)?) L no total\)/g)]
-    .reduce((sum,m)=>sum+Number(m[1]||0),0);
+  return [...match[1].matchAll(/([^:|]+):\s*[0-9]+(?:\.[0-9]+)? L\/ha \(([0-9]+(?:\.[0-9]+)?) L no total\)/g)]
+    .reduce((sum,m)=>sum+Number(m[2]||0)*serviceProductPrice(m[1]),0);
 }
 function serviceTotal(area,price,notes){
-  return Number(area||0)*Number(price||0)+serviceProductLiters(notes)*SERVICE_PRODUCT_PRICE_PER_LITER;
+  return Number(area||0)*Number(price||0)+serviceProductValue(notes);
 }
 
 function serviceFinanceDescription(serviceId, customerName){
   return `[GBS-SERVICO:${serviceId}] ${customerName}`;
 }
 async function syncServiceFinance(serviceId, customerName, serviceDate, area, pricePerHectare, notes, status='pending'){
-  const consumptionMatch=String(notes||'').match(/Consumo automático:([\s\S]*)/);
-  let productLiters=0;
-  if(consumptionMatch){
-    const matches=[...consumptionMatch[1].matchAll(/\(([0-9]+(?:\.[0-9]+)?) L no total\)/g)];
-    productLiters=matches.reduce((sum,m)=>sum+Number(m[1]||0),0);
-  }
-  const amount=(Number(area||0)*Number(pricePerHectare||0))+(productLiters*SERVICE_PRODUCT_PRICE_PER_LITER);
+  const amount=(Number(area||0)*Number(pricePerHectare||0))+serviceProductValue(notes);
   const description=serviceFinanceDescription(serviceId,customerName);
   const {data:existing,error:findError}=await db.from('financial_entries')
     .select('id,status').like('description',`[GBS-SERVICO:${serviceId}]%`).limit(1);
@@ -693,8 +693,8 @@ async function addService(){
     }).select('id').single();
     if(serviceError)throw serviceError;
     createdServiceId=service.id;
-    const liters=(dose1*area)+(dose2*area);
-    const totalToFinance=(area*price)+(liters*SERVICE_PRODUCT_PRICE_PER_LITER);
+    const productsValue=(dose1*area*serviceProductPrice(name1))+(dose2*area*serviceProductPrice(name2));
+    const totalToFinance=(area*price)+productsValue;
     const {error:financeError}=await db.from('financial_entries').insert({
       description:serviceFinanceDescription(createdServiceId,customerName),amount:totalToFinance,
       entry_type:'income',entry_date:serviceDate,category:'Serviço',status:$('s_status').value
